@@ -17,28 +17,42 @@ import ModalFormPersetujuanAktivitas from '@/Components/dashboard/admin/ModalFor
 import ModalFormPendaftaranMahasiswa from '@/Components/dashboard/admin/ModalFormPendaftaranMahasiswa.vue';
 import ModalFormHasilAktivitas from '@/Components/dashboard/admin/ModalFormHasilAktivitas.vue';
 import ImagePreviewModal from '@/Components/dashboard/ImagePreviewModal.vue';
-
-// Chart.js registration
-import { Pie } from 'vue-chartjs';
-import {
-	Chart as ChartJS,
-	ArcElement,
-	Tooltip,
-	Legend,
-} from 'chart.js';
-import ChartDataLabels from 'chartjs-plugin-datalabels';
-
-ChartJS.register(ArcElement, Tooltip, Legend);
+import DashboardChartCarousel from '@/Components/dashboard/admin/DashboardChartCarousel.vue';
 
 const props = defineProps({
 	participantDistribution: {
 		type: Array,
 		default: () => [
-			{ category: 'Professional', count: 510, color: '#7c72ff' },
-			{ category: 'Bisnis', count: 270, color: '#ff8b85' },
-			{ category: 'Birokrat', count: 120, color: '#38bdf8' },
-			{ category: 'Akademisi', count: 100, color: '#fb923c' },
+			{ category: 'Professional', color: '#7c72ff' },
+			{ category: 'Bisnis', color: '#ff8b85' },
+			{ category: 'Birokrat', color: '#38bdf8' },
+			{ category: 'Akademisi', color: '#fb923c' },
 		],
+	},
+	verificationStats: {
+		type: Object,
+		default: () => ({
+			menunggu: 0,
+			disetujui: 0,
+			ditolak: 0,
+			detail: {
+				pengajuan: { menunggu: 0, disetujui: 0, ditolak: 0 },
+				pendaftaran: { menunggu: 0, disetujui: 0, ditolak: 0 },
+				hasil: { menunggu: 0, disetujui: 0, ditolak: 0 },
+			},
+		}),
+	},
+	totalMahasiswa: {
+		type: Number,
+		default: 0,
+	},
+	availableAngkatans: {
+		type: Array,
+		default: () => [],
+	},
+	selectedAngkatan: {
+		type: [String, Number],
+		default: null,
 	},
 	pengajuanAktivitas: {
 		type: Array,
@@ -102,156 +116,12 @@ watch(() => page.props.flash?.error, (msg) => {
 }, { immediate: true });
 
 // ==============================
-// 1. PARTICIPANT STATISTICS & SLIDER
+// 1. PARTICIPANT STATISTICS
 // ==============================
 const participantStats = computed(() => props.participantDistribution);
 const totalParticipants = computed(() => {
-	return participantStats.value.reduce((acc, curr) => acc + curr.count, 0);
+	return participantStats.value.reduce((acc, curr) => acc + (Number(curr.count) || 0), 0);
 });
-
-const activeSlideIndex = ref(0);
-const isDragging = ref(false);
-const dragStartX = ref(0);
-const dragStartY = ref(0);
-const dragOffset = ref(0);
-let isHorizontalDrag = null;
-
-const startDrag = (clientX, clientY) => {
-	if (isDesktop.value) return;
-	isDragging.value = true;
-	dragStartX.value = clientX;
-	dragStartY.value = clientY;
-	dragOffset.value = 0;
-	isHorizontalDrag = null;
-};
-
-const moveDrag = (clientX, clientY, e) => {
-	if (!isDragging.value || isDesktop.value) return;
-	const deltaX = clientX - dragStartX.value;
-	const deltaY = clientY - dragStartY.value;
-
-	if (isHorizontalDrag === null && (Math.abs(deltaX) > 6 || Math.abs(deltaY) > 6)) {
-		isHorizontalDrag = Math.abs(deltaX) > Math.abs(deltaY);
-	}
-
-	if (isHorizontalDrag === false) {
-		isDragging.value = false;
-		dragOffset.value = 0;
-		return;
-	}
-
-	if (isHorizontalDrag === true) {
-		if (e && e.cancelable && e.preventDefault) {
-			e.preventDefault();
-		}
-		if ((activeSlideIndex.value === 0 && deltaX > 0) || (activeSlideIndex.value === 1 && deltaX < 0)) {
-			dragOffset.value = deltaX * 0.28;
-		} else {
-			dragOffset.value = deltaX;
-		}
-	}
-};
-
-const endDrag = () => {
-	if (!isDragging.value) return;
-	isDragging.value = false;
-	const threshold = 40;
-	if (dragOffset.value < -threshold && activeSlideIndex.value < 1) {
-		activeSlideIndex.value = 1;
-	} else if (dragOffset.value > threshold && activeSlideIndex.value > 0) {
-		activeSlideIndex.value = 0;
-	}
-	dragOffset.value = 0;
-	isHorizontalDrag = null;
-};
-
-const handleTouchStart = (e) => {
-	if (e.touches && e.touches.length === 1) {
-		startDrag(e.touches[0].clientX, e.touches[0].clientY);
-	}
-};
-const handleTouchMove = (e) => {
-	if (e.touches && e.touches.length === 1) {
-		moveDrag(e.touches[0].clientX, e.touches[0].clientY, e);
-	}
-};
-const handleTouchEnd = () => {
-	endDrag();
-};
-
-const handleMouseDown = (e) => {
-	if (e.button !== 0) return;
-	startDrag(e.clientX, e.clientY);
-};
-const handleMouseMove = (e) => {
-	moveDrag(e.clientX, e.clientY, e);
-};
-const handleMouseUp = () => {
-	endDrag();
-};
-const handleMouseLeave = () => {
-	if (isDragging.value) {
-		endDrag();
-	}
-};
-
-const goToSlide = (index) => {
-	activeSlideIndex.value = index;
-	dragOffset.value = 0;
-};
-
-const mobileTrackStyle = computed(() => {
-	if (isDesktop.value) return {};
-	if (isDragging.value) {
-		return { transform: `translateX(calc(-${activeSlideIndex.value * 100}% + ${dragOffset.value}px))` };
-	}
-	return { transform: `translateX(-${activeSlideIndex.value * 100}%)` };
-});
-
-const pieChartData = computed(() => ({
-	labels: participantStats.value.map((s) => s.category),
-	datasets: [
-		{
-			data: participantStats.value.map((s) => s.count),
-			backgroundColor: participantStats.value.map((s) => s.color),
-			borderColor: '#ffffff',
-			borderWidth: 2,
-			hoverOffset: 6,
-		},
-	],
-}));
-
-const pieChartOptions = {
-	responsive: true,
-	maintainAspectRatio: false,
-	layout: { padding: 12 },
-	animation: { duration: 1200, easing: 'easeOutQuart' },
-	plugins: {
-		legend: { display: false },
-		tooltip: {
-			backgroundColor: 'rgba(15, 23, 42, 0.95)',
-			padding: { top: 8, bottom: 8, left: 12, right: 12 },
-			cornerRadius: 8,
-			titleFont: { family: 'Poppins', size: 13, weight: 'bold' },
-			bodyFont: { family: 'Inter', size: 12 },
-			callbacks: {
-				label(context) {
-					const value = context.parsed;
-					const percentage = ((value / totalParticipants.value) * 100).toFixed(1);
-					return ` ${context.label}: ${value} orang (${percentage}%)`;
-				},
-			},
-		},
-		datalabels: {
-			color: '#ffffff',
-			font: { family: 'Poppins', weight: 'bold', size: 11 },
-			formatter(value) {
-				const pct = ((value / totalParticipants.value) * 100).toFixed(0);
-				return Number(pct) >= 6 ? `${pct}%` : '';
-			},
-		},
-	},
-};
 
 // ==============================
 // 2. HELPER FORMATTER & MEDIA
@@ -808,96 +678,15 @@ const executeDelete = () => {
 				</p>
 			</div>
 
-			<!-- Distribution Cards Section -->
-			<div class="w-full">
-				<div class="w-full overflow-hidden lg:overflow-visible select-none lg:select-auto p-1 lg:p-0">
-					<div
-						class="flex lg:grid lg:grid-cols-2 lg:gap-6 will-change-transform lg:!transform-none lg:!cursor-default"
-						:class="isDragging ? 'transition-none cursor-grabbing' : 'transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-grab'"
-						:style="mobileTrackStyle"
-						@touchstart="handleTouchStart"
-						@touchmove="handleTouchMove"
-						@touchend="handleTouchEnd"
-						@mousedown="handleMouseDown"
-						@mousemove="handleMouseMove"
-						@mouseup="handleMouseUp"
-						@mouseleave="handleMouseLeave"
-					>
-						<!-- Left Card Slide: Pie Chart -->
-						<div class="w-full shrink-0 lg:shrink px-1 lg:px-0">
-							<div class="w-full rounded-2xl bg-white p-5 sm:p-6 shadow-xs border border-[#e2e8f0] flex flex-col items-center justify-between min-h-[380px]">
-								<h2 class="text-center font-poppins text-[14px] sm:text-[16px] font-bold text-[#17334F] leading-snug px-2">
-									Distribusi Peserta Berdasarkan Kategori Talenta
-								</h2>
-
-								<div class="relative w-full max-w-[240px] sm:max-w-[260px] h-[210px] sm:h-[250px] my-2 flex items-center justify-center">
-									<div v-if="isLoading" class="h-44 w-44 rounded-full bg-slate-100 animate-pulse"></div>
-									<Pie
-										v-else
-										:data="pieChartData"
-										:options="pieChartOptions"
-										:plugins="[ChartDataLabels]"
-										aria-label="Grafik Distribusi Peserta"
-									/>
-								</div>
-
-								<!-- Legend Badges Below Chart -->
-								<div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-xs font-semibold text-[#475569] pt-2">
-									<div v-for="item in participantStats" :key="item.category" class="flex items-center gap-1.5">
-										<span class="h-3 w-3 rounded-full shrink-0" :style="{ backgroundColor: item.color }"></span>
-										<span>{{ item.category }}</span>
-									</div>
-								</div>
-							</div>
-						</div>
-
-						<!-- Right Card Slide: Real Numbers Table -->
-						<div class="w-full shrink-0 lg:shrink px-1 lg:px-0">
-							<div class="w-full rounded-2xl bg-white p-5 sm:p-6 shadow-xs border border-[#e2e8f0] flex flex-col justify-between min-h-[380px]">
-								<h2 class="text-center font-poppins text-[14px] sm:text-[16px] font-bold text-[#17334F] leading-snug px-2">
-									Distribusi Peserta Berdasarkan Kategori Talenta<br />
-									<span class="text-[12px] sm:text-[13px] font-medium text-[#64748b]">(Dalam Angka riil)</span>
-								</h2>
-
-								<div class="mt-4 flex-1 flex flex-col justify-center px-2 sm:px-10">
-									<div class="flex items-center justify-between py-2.5 border-b-2 border-[#17334F]/20 font-bold text-sm sm:text-[15px] text-[#17334F]">
-										<span>Kategori</span>
-										<span>Jumlah</span>
-									</div>
-									<div class="divide-y divide-[#f1f5f9] text-sm sm:text-[14px] text-[#334155] font-medium">
-										<div v-for="item in participantStats" :key="item.category" class="flex items-center justify-between py-2.5 sm:py-3">
-											<span>{{ item.category }}</span>
-											<span class="font-semibold text-[#17334F]">{{ item.count }}</span>
-										</div>
-									</div>
-									<div class="flex items-center justify-between py-3.5 border-t-2 border-[#17334F]/20 font-bold text-sm sm:text-[15px] text-[#17334F]">
-										<span>Total</span>
-										<span>{{ totalParticipants }}</span>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
-
-				<!-- Dots Pagination Indicator (Mobile only) -->
-				<div class="flex items-center justify-center gap-2 lg:hidden mt-4">
-					<button
-						type="button"
-						@click="goToSlide(0)"
-						class="h-2 rounded-full transition-all duration-300 cursor-pointer"
-						:class="activeSlideIndex === 0 ? 'w-6 bg-[#416f65]' : 'w-2 bg-slate-300 hover:bg-slate-400'"
-						aria-label="Slide 1: Grafik"
-					></button>
-					<button
-						type="button"
-						@click="goToSlide(1)"
-						class="h-2 rounded-full transition-all duration-300 cursor-pointer"
-						:class="activeSlideIndex === 1 ? 'w-6 bg-[#416f65]' : 'w-2 bg-slate-300 hover:bg-slate-400'"
-						aria-label="Slide 2: Angka Riil"
-					></button>
-				</div>
-			</div>
+			<!-- Distribution & Statistic Cards Carousel Section -->
+			<DashboardChartCarousel
+				:participant-distribution="participantStats"
+				:verification-stats="props.verificationStats"
+				:total-mahasiswa="props.totalMahasiswa"
+				:available-angkatans="props.availableAngkatans"
+				:selected-angkatan="props.selectedAngkatan"
+				:is-loading="isLoading"
+			/>
 
 			<!-- ========================================== -->
 			<!-- TABEL 1: PERSETUJUAN AKTIVITAS (5 TERATAS) -->
