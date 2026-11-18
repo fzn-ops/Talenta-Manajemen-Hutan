@@ -151,23 +151,39 @@ const roadmapPieOptions = {
 };
 
 // ==========================================
-// 3. DATA DOUGHNUT CHART: STATUS ANTREAN VERIFIKASI BERKAS
+// 3. DATA DOUGHNUT CHART: STATUS ANTREAN VERIFIKASI BERKAS (HANYA MENUNGGU / PERLU REVIEW)
 // ==========================================
-const totalVerifikasi = computed(() => {
-	const v = props.verificationStats;
-	return (Number(v?.menunggu) || 0) + (Number(v?.disetujui) || 0) + (Number(v?.ditolak) || 0);
+const antreanDetail = computed(() => {
+	const detail = props.verificationStats?.detail || {};
+	return [
+		{
+			label: 'Persetujuan Aktivitas',
+			count: Number(detail?.pengajuan?.menunggu) || 0,
+			color: '#3b82f6', // Biru
+		},
+		{
+			label: 'Bukti Pendaftaran',
+			count: Number(detail?.pendaftaran?.menunggu) || 0,
+			color: '#f59e0b', // Amber / Kuning
+		},
+		{
+			label: 'Hasil Aktivitas',
+			count: Number(detail?.hasil?.menunggu) || 0,
+			color: '#10b981', // Hijau Emerald
+		},
+	];
+});
+
+const totalAntreanMenunggu = computed(() => {
+	return antreanDetail.value.reduce((acc, curr) => acc + curr.count, 0);
 });
 
 const verificationPieData = computed(() => ({
-	labels: ['Perlu Review', 'Disetujui', 'Ditolak'],
+	labels: antreanDetail.value.map((item) => item.label),
 	datasets: [
 		{
-			data: [
-				Number(props.verificationStats?.menunggu) || 0,
-				Number(props.verificationStats?.disetujui) || 0,
-				Number(props.verificationStats?.ditolak) || 0,
-			],
-			backgroundColor: ['#f59e0b', '#10b981', '#ef4444'],
+			data: antreanDetail.value.map((item) => item.count),
+			backgroundColor: antreanDetail.value.map((item) => item.color),
 			borderColor: '#ffffff',
 			borderWidth: 3,
 			hoverOffset: 6,
@@ -181,7 +197,7 @@ const centerTextPlugin = {
 	beforeDraw(chart) {
 		const { ctx, chartArea } = chart;
 		if (!chartArea) return;
-		const total = totalVerifikasi.value || 0;
+		const total = totalAntreanMenunggu.value || 0;
 		const centerX = (chartArea.left + chartArea.right) / 2;
 		const centerY = (chartArea.top + chartArea.bottom) / 2;
 
@@ -194,10 +210,10 @@ const centerTextPlugin = {
 		ctx.fillStyle = '#17334F';
 		ctx.fillText(String(total), centerX, centerY - 8);
 
-		// Label "Total Berkas"
+		// Label "Total Antrean"
 		ctx.font = '500 11.5px Inter, sans-serif';
 		ctx.fillStyle = '#64748b';
-		ctx.fillText('Total Berkas', centerX, centerY + 14);
+		ctx.fillText('Menunggu Review', centerX, centerY + 14);
 
 		ctx.restore();
 	},
@@ -220,7 +236,7 @@ const verificationPieOptions = {
 			callbacks: {
 				label(context) {
 					const val = context.parsed;
-					const pct = totalVerifikasi.value > 0 ? ((val / totalVerifikasi.value) * 100).toFixed(1) : 0;
+					const pct = totalAntreanMenunggu.value > 0 ? ((val / totalAntreanMenunggu.value) * 100).toFixed(1) : 0;
 					return ` ${context.label}: ${val} berkas (${pct}%)`;
 				},
 			},
@@ -367,9 +383,9 @@ const mobileTrackStyle = computed(() => {
 				<div class="w-full shrink-0 lg:shrink px-1 lg:px-0">
 					<div class="w-full rounded-2xl bg-white p-5 sm:p-6 shadow-xs border border-[#e2e8f0] flex flex-col items-center justify-between min-h-[380px] relative">
 						
-						<!-- Card 1 Header: Judul & Button Filter Angkatan (Sama Persis Seperti di Mahasiswa.vue) -->
-						<div class="w-full flex items-center justify-between gap-2 z-20">
-							<div class="flex-1 min-w-0 pr-1">
+						<!-- Card 1 Header: Judul (Tengah) & Button Filter Angkatan (Absolute di Kanan) -->
+						<div class="w-full relative flex items-center justify-center min-h-[42px] px-8 sm:px-12 z-20">
+							<div class="text-center">
 								<h2 class="font-poppins text-[14px] sm:text-[16px] font-bold text-[#17334F] leading-snug">
 									Distribusi Mahasiswa per Kategori Roadmap
 								</h2>
@@ -378,8 +394,8 @@ const mobileTrackStyle = computed(() => {
 								</p>
 							</div>
 
-							<!-- Button Filter Angkatan -->
-							<div ref="filterContainerRef" class="relative shrink-0" @click.stop @keydown.escape="isFilterOpen = false">
+							<!-- Button Filter Angkatan (Di pojok kanan atas) -->
+							<div ref="filterContainerRef" class="absolute right-0 top-1/2 -translate-y-1/2 shrink-0" @click.stop @keydown.escape="isFilterOpen = false">
 								<button
 									type="button"
 									@click="toggleFilterDropdown"
@@ -495,7 +511,7 @@ const mobileTrackStyle = computed(() => {
 					<div class="w-full rounded-2xl bg-white p-5 sm:p-6 shadow-xs border border-[#e2e8f0] flex flex-col items-center justify-between min-h-[380px]">
 						<div class="w-full">
 							<h2 class="text-center font-poppins text-[14px] sm:text-[16px] font-bold text-[#17334F] leading-snug px-2">
-								Status Antrean Verifikasi Berkas
+								Verifikasi Berkas Yang Perlu Ditinjau
 							</h2>
 						</div>
 
@@ -512,17 +528,9 @@ const mobileTrackStyle = computed(() => {
 
 						<!-- Legend Badges Below Chart -->
 						<div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-xs font-semibold text-[#475569] pt-2">
-							<div class="flex items-center gap-1.5">
-								<span class="h-3 w-3 rounded-full bg-[#f59e0b] shrink-0"></span>
-								<span>Perlu Review ({{ props.verificationStats?.menunggu || 0 }})</span>
-							</div>
-							<div class="flex items-center gap-1.5">
-								<span class="h-3 w-3 rounded-full bg-[#10b981] shrink-0"></span>
-								<span>Disetujui ({{ props.verificationStats?.disetujui || 0 }})</span>
-							</div>
-							<div class="flex items-center gap-1.5">
-								<span class="h-3 w-3 rounded-full bg-[#ef4444] shrink-0"></span>
-								<span>Ditolak ({{ props.verificationStats?.ditolak || 0 }})</span>
+							<div v-for="item in antreanDetail" :key="item.label" class="flex items-center gap-1.5">
+								<span class="h-3 w-3 rounded-full shrink-0" :style="{ backgroundColor: item.color }"></span>
+								<span>{{ item.label }} ({{ item.count }})</span>
 							</div>
 						</div>
 					</div>
