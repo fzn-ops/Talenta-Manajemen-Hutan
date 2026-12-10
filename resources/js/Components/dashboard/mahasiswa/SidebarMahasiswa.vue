@@ -46,6 +46,7 @@ const menuItems = [
 			{ label: 'Pengajuan', href: '/mahasiswa/aktivitas/pengajuan', pattern: 'mahasiswa.aktivitas.pengajuan*', icon: 'circle' },
 		],
 	},
+	{ label: 'Rekognisi', href: '/mahasiswa/rekognisi', pattern: 'mahasiswa.rekognisi*', icon: 'rekognisi' },
 	{ label: 'Profile', href: '/mahasiswa/profile', pattern: 'mahasiswa.profile*', icon: 'profile' },
 ];
 

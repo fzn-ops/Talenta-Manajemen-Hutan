@@ -85,6 +85,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(HasilAktivitas::class, 'id_user', 'id');
     }
 
+    public function rekognisi()
+    {
+        return $this->hasMany(Rekognisi::class, 'id_user', 'id');
+    }
+
     public function hasVerifiedEmail()
     {
         if ($this->role==="admin"){

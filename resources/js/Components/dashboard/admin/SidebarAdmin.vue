@@ -32,6 +32,7 @@ const menuItems = [
 			{ label: 'List Aktivitas', href: '/admin/aktivitas/list', pattern: 'admin.aktivitas.list*', icon: 'circle' },
 		],
 	},
+	{ label: 'Rekognisi', href: '/admin/rekognisi', pattern: 'admin.rekognisi*', icon: 'rekognisi' },
 	{ label: 'Karir', href: '/admin/karir', pattern: 'admin.karir*', icon: 'karir' },
 	{ label: 'Berita', href: '/admin/berita/list', pattern: 'admin.berita*', icon: 'berita' },
 ];

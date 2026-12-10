@@ -14,7 +14,9 @@ use App\Http\Controllers\Dashboard\Admin\MahasiswaController;
 use App\Http\Controllers\Dashboard\Admin\PendaftaranAktivitasController as AdminPendaftaranAktivitasController;
 use App\Http\Controllers\Dashboard\Admin\PersetujuanAktivitasController as AdminPersetujuanAktivitasController;
 use App\Http\Controllers\Dashboard\Admin\HasilAktivitasController as AdminHasilAktivitasController;
+use App\Http\Controllers\Dashboard\Admin\RekognisiAdminController;
 use App\Http\Controllers\Dashboard\Mahasiswa\PengajuanAktivitasController as MahasiswaPengajuanAktivitas;
+use App\Http\Controllers\Dashboard\Mahasiswa\RekognisiMahasiswaController;
 use App\Http\Controllers\Dashboard\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Dashboard\Mahasiswa\ListAktivitas as MahasiswaListAktivitas;
 use App\Http\Controllers\Dashboard\Mahasiswa\RoadmapController as MahasiswaRoadmapController;
@@ -118,6 +120,11 @@ Route::middleware(['auth','role:admin'])->prefix('admin')->group(function(){
         Route::delete('/{id}', [AktivitasController::class, 'destroy'])->name('destroyAktivitasAdmin');
     });
 
+    Route::prefix('rekognisi')->name('admin.rekognisi.')->group(function () {
+        Route::get('/', [RekognisiAdminController::class, 'index'])->name('index');
+        Route::delete('/{id}', [RekognisiAdminController::class, 'destroy'])->name('destroy');
+    });
+
     Route::get('/karir', [KarirController::class, 'index'])->name('karir');
     Route::post('/karir/store', [KarirController::class, 'store'])->name('karir.store');
     Route::put('/karir/{id}', [KarirController::class, 'update'])->name('karir.update');
@@ -160,6 +167,13 @@ Route::middleware(['auth', 'role:mahasiswa', 'mahasiswa.password'])->prefix('mah
             Route::post('/{id}', [MahasiswaPengajuanAktivitas::class, 'update'])->name('update');
             Route::delete('/{id}', [MahasiswaPengajuanAktivitas::class, 'destroy'])->name('destroy');
         });
+    });
+
+    Route::prefix('rekognisi')->name('rekognisi.')->group(function () {
+        Route::get('/', [RekognisiMahasiswaController::class, 'index'])->name('index');
+        Route::post('/', [RekognisiMahasiswaController::class, 'store'])->name('store');
+        Route::post('/{id}', [RekognisiMahasiswaController::class, 'update'])->name('update');
+        Route::delete('/{id}', [RekognisiMahasiswaController::class, 'destroy'])->name('destroy');
     });
 
     Route::get('/profile', [MahasiswaProfileController::class, 'index'])->name('profile');
