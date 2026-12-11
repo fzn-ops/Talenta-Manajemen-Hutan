@@ -122,6 +122,7 @@ Route::middleware(['auth','role:admin'])->prefix('admin')->group(function(){
 
     Route::prefix('rekognisi')->name('admin.rekognisi.')->group(function () {
         Route::get('/', [RekognisiAdminController::class, 'index'])->name('index');
+        Route::get('/export', [RekognisiAdminController::class, 'export'])->name('export');
         Route::delete('/{id}', [RekognisiAdminController::class, 'destroy'])->name('destroy');
     });
 

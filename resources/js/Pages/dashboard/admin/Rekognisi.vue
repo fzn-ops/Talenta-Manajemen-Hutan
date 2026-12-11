@@ -12,6 +12,7 @@ import DeleteModal from '@/Components/dashboard/DeleteModal.vue';
 import TableSkeleton from '@/Components/dashboard/TableSkeleton.vue';
 import ImagePreviewModal from '@/Components/dashboard/ImagePreviewModal.vue';
 import ModalDetailRekognisi from '@/Components/dashboard/admin/ModalDetailRekognisi.vue';
+import RekognisiChartSection from '@/Components/dashboard/admin/RekognisiChartSection.vue';
 
 const props = defineProps({
 	rekognisiData: {
@@ -25,6 +26,12 @@ const props = defineProps({
 	availableAngkatans: {
 		type: Array,
 		default: () => [],
+	},
+	chartData: {
+		type: Object,
+		default: () => ({
+			records: [],
+		}),
 	},
 });
 
@@ -282,6 +289,16 @@ const openImagePreview = (path) => {
 	activeImageUrl.value = url;
 	showImageModal.value = true;
 };
+
+const exportUrl = computed(() => {
+	const params = new URLSearchParams();
+	if (searchQuery.value) params.set('search', searchQuery.value);
+	if (filterBidang.value) params.set('bidang', filterBidang.value);
+	if (filterKategori.value) params.set('kategori', filterKategori.value);
+	if (filterAngkatan.value) params.set('angkatan', filterAngkatan.value);
+	const qs = params.toString();
+	return `/admin/rekognisi/export${qs ? `?${qs}` : ''}`;
+});
 </script>
 
 <template>
@@ -314,7 +331,14 @@ const openImagePreview = (path) => {
 					</p>
 				</div>
 
-				<!-- TOP BAR (SEARCH & FILTER) -->
+				<!-- DOUGHNUT CHARTS: DISTRIBUSI BIDANG & PORSI TINGKAT PER BIDANG -->
+				<RekognisiChartSection
+					:chart-data="chartData"
+					:available-angkatans="availableAngkatans"
+					:is-loading="isLoading"
+				/>
+
+				<!-- TOP BAR (SEARCH, FILTER & EXPORT) -->
 				<div class="flex flex-row items-center gap-2.5 sm:gap-3 w-full">
 					<SearchBarTable
 						class="w-full flex-1 min-w-0"
@@ -322,7 +346,8 @@ const openImagePreview = (path) => {
 						v-model="searchQuery"
 					/>
 
-					<div class="relative shrink-0">
+					<div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+						<div class="relative shrink-0">
 						<button
 							type="button"
 							@click="showFilter = !showFilter"
@@ -434,6 +459,19 @@ const openImagePreview = (path) => {
 								</div>
 							</div>
 						</Transition>
+						</div>
+
+						<!-- Tombol Export XLSX -->
+						<a
+							:href="exportUrl"
+							class="flex h-[46px] w-[46px] sm:w-auto shrink-0 items-center justify-center gap-2 rounded-[10px] bg-[#416f65] px-0 sm:px-5 font-poppins text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#345c53] active:scale-95 focus:outline-none select-none cursor-pointer"
+							title="Export Data Rekognisi (.xlsx)"
+						>
+							<svg class="h-4 w-4 sm:h-4.5 sm:w-4.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+								<path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+							</svg>
+							<span class="hidden sm:inline">Export Excel</span>
+						</a>
 					</div>
 
 					<div v-if="showFilter" @click="showFilter = false" class="fixed inset-0 z-30"></div>

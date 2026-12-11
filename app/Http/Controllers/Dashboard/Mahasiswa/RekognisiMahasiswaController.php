@@ -27,7 +27,7 @@ class RekognisiMahasiswaController extends Controller
             'kategori'  => $request->input('kategori'),
             'sort'      => $request->input('sort', 'updated_at'),
             'direction' => $request->input('direction', 'desc'),
-            'per_page'  => (int) $request->input('per_page', 10),
+            'per_page'  => (int) $request->input('per_page', 9),
         ];
 
         $rekognisiData = $this->rekognisiService->getMahasiswaRekognisi(
@@ -36,9 +36,12 @@ class RekognisiMahasiswaController extends Controller
             $filters['per_page']
         );
 
+        $summary = $this->rekognisiService->getMahasiswaSummary(Auth::id());
+
         return Inertia::render('dashboard/mahasiswa/Rekognisi', [
             'rekognisiData' => $rekognisiData,
             'filters'       => $filters,
+            'summary'       => $summary,
         ]);
     }
 

@@ -59,7 +59,44 @@ class RekognisiService
         return $query->paginate($perPage)->withQueryString();
     }
 
-    public function getAdminRekognisi(array $filters = [], int $perPage = 10)
+    public function getMahasiswaSummary(int $userId): array
+    {
+        $items = Rekognisi::where('id_user', $userId)
+            ->select('bidang', 'kategori')
+            ->get();
+
+        $tierRank = [
+            'internasional' => 5,
+            'regional'      => 4,
+            'nasional'      => 3,
+            'provinsi'      => 2,
+            'lokal_pt'      => 1,
+        ];
+
+        $highestKategori = null;
+        $highestRank = 0;
+        $bidangCounts = [];
+
+        foreach ($items as $item) {
+            $b = $item->bidang;
+            $bidangCounts[$b] = ($bidangCounts[$b] ?? 0) + 1;
+
+            $rank = $tierRank[$item->kategori] ?? 0;
+            if ($rank > $highestRank) {
+                $highestRank = $rank;
+                $highestKategori = $item->kategori;
+            }
+        }
+
+        return [
+            'total'            => $items->count(),
+            'highest_kategori' => $highestKategori,
+            'bidang_counts'    => $bidangCounts,
+            'total_bidang'     => count($bidangCounts),
+        ];
+    }
+
+    protected function buildAdminQuery(array $filters = [])
     {
         $query = Rekognisi::with(['user:id,nama,nim,angkatan,email']);
 
@@ -90,6 +127,13 @@ class RekognisiService
             });
         }
 
+        return $query;
+    }
+
+    public function getAdminRekognisi(array $filters = [], int $perPage = 10)
+    {
+        $query = $this->buildAdminQuery($filters);
+
         $sort = $filters['sort'] ?? 'updated_at';
         $direction = strtolower($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -112,6 +156,55 @@ class RekognisiService
         }
 
         return $query->paginate($perPage)->withQueryString();
+    }
+
+    public function getAdminSummary(array $filters = []): array
+    {
+        $baseQuery = $this->buildAdminQuery($filters);
+
+        $totalRekognisi = (clone $baseQuery)->count();
+        $totalMahasiswa = (clone $baseQuery)->distinct('id_user')->count('id_user');
+        $nasionalInternasional = (clone $baseQuery)
+            ->whereIn('kategori', ['internasional', 'regional', 'nasional'])
+            ->count();
+
+        $topBidangRow = (clone $baseQuery)
+            ->selectRaw('bidang, COUNT(*) as total')
+            ->groupBy('bidang')
+            ->orderByDesc('total')
+            ->first();
+
+        return [
+            'total_rekognisi'        => $totalRekognisi,
+            'total_mahasiswa'        => $totalMahasiswa,
+            'nasional_internasional' => $nasionalInternasional,
+            'top_bidang'             => $topBidangRow?->bidang,
+        ];
+    }
+
+    public function getAdminChartData(array $filters = []): array
+    {
+        $records = Rekognisi::leftJoin('users', 'rekognisi.id_user', '=', 'users.id')
+            ->select('rekognisi.bidang', 'rekognisi.kategori', 'users.angkatan')
+            ->get()
+            ->map(fn($row) => [
+                'bidang'   => strtolower(trim((string) $row->bidang)),
+                'kategori' => strtolower(trim((string) $row->kategori)),
+                'angkatan' => $row->angkatan !== null && $row->angkatan !== '' ? (string) $row->angkatan : null,
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'records' => $records,
+        ];
+    }
+
+    public function getAdminRekognisiForExport(array $filters = [])
+    {
+        return $this->buildAdminQuery($filters)
+            ->orderBy('rekognisi.created_at', 'desc')
+            ->get();
     }
 
     public function getAvailableAngkatans(): array

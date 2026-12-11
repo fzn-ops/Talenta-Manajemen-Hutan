@@ -17,11 +17,20 @@ import RekognisiModal from '@/Components/dashboard/mahasiswa/RekognisiModal.vue'
 const props = defineProps({
 	rekognisiData: {
 		type: Object,
-		default: () => ({ data: [], total: 0, current_page: 1, last_page: 1, per_page: 10 }),
+		default: () => ({ data: [], total: 0, current_page: 1, last_page: 1, per_page: 9 }),
 	},
 	filters: {
 		type: Object,
 		default: () => ({}),
+	},
+	summary: {
+		type: Object,
+		default: () => ({
+			total: 0,
+			highest_kategori: null,
+			bidang_counts: {},
+			total_bidang: 0,
+		}),
 	},
 });
 
@@ -61,6 +70,17 @@ const getBidangBadgeClass = (val) => {
 
 const getKategoriBadgeClass = (val) => {
 	const map = {
+		internasional: 'bg-violet-600 text-white border-violet-500',
+		regional: 'bg-blue-600 text-white border-blue-500',
+		nasional: 'bg-teal-600 text-white border-teal-500',
+		provinsi: 'bg-amber-500 text-white border-amber-400',
+		lokal_pt: 'bg-slate-700 text-white border-slate-600',
+	};
+	return map[val] || 'bg-slate-700 text-white border-slate-600';
+};
+
+const getKategoriSoftBadgeClass = (val) => {
+	const map = {
 		internasional: 'bg-violet-50 text-violet-700 border-violet-200',
 		regional: 'bg-blue-50 text-blue-700 border-blue-200',
 		nasional: 'bg-teal-50 text-teal-700 border-teal-200',
@@ -71,8 +91,9 @@ const getKategoriBadgeClass = (val) => {
 };
 
 // ==============================
-// 1. FILTER, SEARCH & SORT STATE
+// 1. VIEW MODE, FILTER & SEARCH STATE
 // ==============================
+const viewMode = ref('grid'); // 'grid' | 'table'
 const searchQuery = ref(props.filters?.search || '');
 const filterBidang = ref(props.filters?.bidang || '');
 const filterKategori = ref(props.filters?.kategori || '');
@@ -83,14 +104,15 @@ const sortDirection = ref(props.filters?.direction || 'desc');
 
 const currentPage = ref(props.rekognisiData?.current_page || 1);
 const totalPages = computed(() => props.rekognisiData?.last_page || 1);
-const rowsPerPage = ref(Number(props.rekognisiData?.per_page || props.filters?.per_page || 10));
+const rowsPerPage = ref(Number(props.rekognisiData?.per_page || props.filters?.per_page || 9));
 const isLoading = ref(false);
 
-const hasActiveFilter = computed(() => Boolean(filterBidang.value || filterKategori.value));
+const hasActiveDropdownFilter = computed(() => Boolean(filterKategori.value));
+const hasAnyFilter = computed(() => Boolean(searchQuery.value || filterBidang.value || filterKategori.value));
 
 const skeletonCount = computed(() => {
 	const count = props.rekognisiData?.data?.length || 0;
-	return count > 0 ? count : rowsPerPage.value || 5;
+	return count > 0 ? count : 6;
 });
 
 const getRowNumber = (index) => {
@@ -103,7 +125,7 @@ const getRowNumber = (index) => {
 
 onMounted(() => {
 	if (window.innerWidth < 768 && !props.filters?.per_page) {
-		rowsPerPage.value = 5;
+		rowsPerPage.value = 6;
 	}
 });
 
@@ -142,7 +164,7 @@ watch([searchQuery, filterBidang, filterKategori], () => {
 	clearTimeout(filterTimer);
 	filterTimer = setTimeout(() => {
 		fetchRekognisi(1);
-	}, 300);
+	}, 250);
 });
 
 watch(
@@ -158,9 +180,11 @@ onUnmounted(() => {
 	if (filterTimer) clearTimeout(filterTimer);
 });
 
-const resetFilters = () => {
+const resetAllFilters = () => {
+	searchQuery.value = '';
 	filterBidang.value = '';
 	filterKategori.value = '';
+	showFilter.value = false;
 };
 
 const handleSort = (column) => {
@@ -297,7 +321,7 @@ const executeDelete = () => {
 };
 
 // ==============================
-// 6. MEDIA / SERTIFIKAT HELPERS
+// 6. MEDIA & FORMAT HELPERS
 // ==============================
 const getFileUrl = (path) => {
 	if (!path || typeof path !== 'string') return '';
@@ -310,6 +334,24 @@ const getFileUrl = (path) => {
 
 const isPdf = (path) => {
 	return typeof path === 'string' && path.toLowerCase().split('?')[0].endsWith('.pdf');
+};
+
+const getFileName = (path) => {
+	if (!path || typeof path !== 'string') return 'Dokumen.pdf';
+	return path.split('/').pop();
+};
+
+const formatDate = (dateStr) => {
+	if (!dateStr) return '';
+	try {
+		return new Date(dateStr).toLocaleDateString('id-ID', {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+		});
+	} catch {
+		return '';
+	}
 };
 
 const showImageModal = ref(false);
@@ -347,17 +389,60 @@ const openImagePreview = (path) => {
 					</div>
 				</Transition>
 
-				<!-- PAGE HEADER -->
-				<div class="space-y-1.5">
-					<h1 class="mt-1 text-[34px] font-bold leading-[1.02] tracking-[-0.03em] text-[#17334F] sm:text-[42px] lg:text-[48px]">
-						Rekognisi
-					</h1>
-					<p class="mt-1.5 font-inter text-[14px] font-medium leading-tight text-[#4d6786] sm:text-[16px]">
-						Catat dan kelola rekognisi prestasi, karya, maupun pengalamanmu disini!
-					</p>
+				<!-- PAGE HEADER + STRIP RINGKASAN CAPAIAN -->
+				<div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+					<div class="space-y-1.5">
+						<h1 class="mt-1 text-[34px] font-bold leading-[1.02] tracking-[-0.03em] text-[#17334F] sm:text-[42px] lg:text-[48px]">
+							Portofolio Rekognisi
+						</h1>
+						<p class="mt-1.5 font-inter text-[14px] font-medium leading-tight text-[#4d6786] sm:text-[16px]">
+							Dokumentasikan prestasi, karya, dan pengalaman terbaikmu disini!
+						</p>
+					</div>
+
+					<!-- Ringkasan Mini Capaian (1 Baris Ringkas) -->
+					<div class="flex flex-wrap items-center gap-2.5 sm:gap-3 font-inter">
+						<div class="flex items-center gap-2.5 rounded-xl border border-[#d6e0ee] bg-white px-3.5 py-2 shadow-2xs">
+							<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#416f65]/10 text-[#416f65]">
+								<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 013 3h-15a3 3 0 013-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 01-.982-3.172M9.497 14.25a7.454 7.454 0 00.981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 007.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 002.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 012.916.52 6.003 6.003 0 01-5.395 4.972m0 0a6.726 6.726 0 01-2.749 1.35m0 0a6.772 6.772 0 01-3.044 0" />
+								</svg>
+							</span>
+							<div>
+								<p class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Total Rekognisi</p>
+								<p class="font-poppins text-sm font-bold text-[#17334F]">{{ summary.total || 0 }} Capaian</p>
+							</div>
+						</div>
+
+						<div class="flex items-center gap-2.5 rounded-xl border border-[#d6e0ee] bg-white px-3.5 py-2 shadow-2xs">
+							<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+								<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" />
+								</svg>
+							</span>
+							<div>
+								<p class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Tingkat Tertinggi</p>
+								<p class="font-poppins text-sm font-bold text-[#17334F]">
+									{{ summary.highest_kategori ? getKategoriLabel(summary.highest_kategori) : 'Belum Ada' }}
+								</p>
+							</div>
+						</div>
+
+						<div class="flex items-center gap-2.5 rounded-xl border border-[#d6e0ee] bg-white px-3.5 py-2 shadow-2xs">
+							<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#183669]/10 text-[#183669]">
+								<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+								</svg>
+							</span>
+							<div>
+								<p class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Bidang Ditekuni</p>
+								<p class="font-poppins text-sm font-bold text-[#17334F]">{{ summary.total_bidang || 0 }} / 7 Bidang</p>
+							</div>
+						</div>
+					</div>
 				</div>
 
-				<!-- TOP BAR (SEARCH, FILTER, TAMBAH) -->
+				<!-- TOP BAR (SEARCH, FILTER TINGKAT, VIEW TOGGLE, TAMBAH) -->
 				<div class="flex flex-row items-center gap-2.5 sm:gap-3 w-full">
 					<SearchBarTable
 						class="w-full flex-1 min-w-0"
@@ -365,18 +450,18 @@ const openImagePreview = (path) => {
 						v-model="searchQuery"
 					/>
 
-					<div class="flex items-center justify-end gap-2 sm:gap-3 shrink-0">
-						<!-- Filter Dropdown -->
+					<div class="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0">
+						<!-- Filter Kategori Tingkat Dropdown -->
 						<div class="relative">
 							<button
 								type="button"
 								@click="showFilter = !showFilter"
 								class="relative flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-[10px] border-2 bg-transparent text-[#183669] transition-colors hover:border-[#8ea9cb] focus:outline-none select-none cursor-pointer"
-								:class="showFilter || hasActiveFilter ? 'border-[#183669]' : 'border-[#d6e0ee]'"
-								title="Filter Rekognisi"
+								:class="showFilter || hasActiveDropdownFilter ? 'border-[#183669]' : 'border-[#d6e0ee]'"
+								title="Filter Kategori Tingkat"
 							>
 								<img src="/assets/icons/filter.svg" alt="Filter Icon" class="h-5 w-5 shrink-0 object-contain pointer-events-none" />
-								<span v-if="hasActiveFilter" class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-[#ef4444] ring-2 ring-[#eef2f7]"></span>
+								<span v-if="hasActiveDropdownFilter" class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-[#ef4444] ring-2 ring-[#eef2f7]"></span>
 							</button>
 
 							<Transition
@@ -389,68 +474,45 @@ const openImagePreview = (path) => {
 							>
 								<div
 									v-if="showFilter"
-									class="absolute right-0 top-14 z-40 w-72 sm:w-80 max-w-[calc(100vw-32px)] max-h-[420px] overflow-y-auto rounded-[14px] border border-[#d6e0ee] bg-white p-3.5 shadow-2xl ring-1 ring-black/10 font-inter"
+									class="absolute right-0 top-14 z-40 w-64 max-w-[calc(100vw-32px)] rounded-[14px] border border-[#d6e0ee] bg-white p-3.5 shadow-2xl ring-1 ring-black/10 font-inter"
 								>
-									<div class="flex items-center justify-between border-b border-[#f0f4f9] pb-2 mb-3">
-										<p class="font-poppins text-xs font-bold text-[#183669]">Filter Rekognisi</p>
+									<div class="flex items-center justify-between border-b border-[#f0f4f9] pb-2 mb-2.5">
+										<p class="font-poppins text-xs font-bold text-[#183669]">Filter Kategori Tingkat</p>
 										<button
-											v-if="hasActiveFilter"
+											v-if="hasActiveDropdownFilter"
 											type="button"
-											@click="resetFilters"
+											@click="filterKategori = ''; showFilter = false"
 											class="text-[11px] font-semibold text-[#dc2626] hover:underline cursor-pointer"
 										>
-											Reset Semua
+											Reset
 										</button>
 									</div>
 
-									<!-- Bidang -->
-									<div class="mb-3.5">
-										<p class="text-[10.5px] font-bold uppercase tracking-wider text-[#7188a3] mb-2">Bidang</p>
-										<div class="flex flex-wrap gap-1.5">
-											<button
-												type="button"
-												@click="filterBidang = ''"
-												:class="!filterBidang ? 'bg-[#183669] text-white border-[#183669]' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#183669]'"
-												class="rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer transition"
-											>
-												Semua
-											</button>
-											<button
-												v-for="opt in bidangOptions"
-												:key="opt.value"
-												type="button"
-												@click="filterBidang = filterBidang === opt.value ? '' : opt.value"
-												:class="filterBidang === opt.value ? 'bg-[#183669] text-white border-[#183669]' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#183669]'"
-												class="rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer transition"
-											>
-												{{ opt.label }}
-											</button>
-										</div>
-									</div>
-
-									<!-- Kategori -->
-									<div class="border-t border-[#f0f4f9] pt-3">
-										<p class="text-[10.5px] font-bold uppercase tracking-wider text-[#7188a3] mb-2">Kategori Tingkat</p>
-										<div class="flex flex-wrap gap-1.5">
-											<button
-												type="button"
-												@click="filterKategori = ''"
-												:class="!filterKategori ? 'bg-[#183669] text-white border-[#183669]' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#183669]'"
-												class="rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer transition"
-											>
-												Semua
-											</button>
-											<button
-												v-for="opt in kategoriOptions"
-												:key="opt.value"
-												type="button"
-												@click="filterKategori = filterKategori === opt.value ? '' : opt.value"
-												:class="filterKategori === opt.value ? 'bg-[#183669] text-white border-[#183669]' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#183669]'"
-												class="rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer transition"
-											>
-												{{ opt.label }}
-											</button>
-										</div>
+									<div class="space-y-1">
+										<button
+											type="button"
+											@click="filterKategori = ''; showFilter = false"
+											:class="!filterKategori ? 'bg-[#f0f4f9] font-bold text-[#183669]' : 'text-[#334155] font-medium hover:bg-[#f8fafc]'"
+											class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer"
+										>
+											<span>Semua Tingkat</span>
+											<svg v-if="!filterKategori" class="h-3.5 w-3.5 text-[#183669]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+												<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+											</svg>
+										</button>
+										<button
+											v-for="opt in kategoriOptions"
+											:key="opt.value"
+											type="button"
+											@click="filterKategori = filterKategori === opt.value ? '' : opt.value; showFilter = false"
+											:class="filterKategori === opt.value ? 'bg-[#f0f4f9] font-bold text-[#183669]' : 'text-[#334155] font-medium hover:bg-[#f8fafc]'"
+											class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer"
+										>
+											<span>{{ opt.label }}</span>
+											<svg v-if="filterKategori === opt.value" class="h-3.5 w-3.5 text-[#183669]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+												<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+											</svg>
+										</button>
 									</div>
 								</div>
 							</Transition>
@@ -458,24 +520,270 @@ const openImagePreview = (path) => {
 
 						<div v-if="showFilter" @click="showFilter = false" class="fixed inset-0 z-30"></div>
 
+						<!-- Toggle View: Kartu / Tabel -->
+						<div class="hidden sm:flex h-[46px] items-center rounded-[10px] border-2 border-[#d6e0ee] bg-white p-1">
+							<button
+								type="button"
+								@click="viewMode = 'grid'"
+								:class="viewMode === 'grid' ? 'bg-[#183669] text-white shadow-xs' : 'text-slate-500 hover:text-[#183669]'"
+								class="flex h-full items-center justify-center rounded-[7px] px-2.5 transition cursor-pointer focus:outline-none"
+								title="Tampilan Kartu Portofolio"
+							>
+								<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+								</svg>
+							</button>
+							<button
+								type="button"
+								@click="viewMode = 'table'"
+								:class="viewMode === 'table' ? 'bg-[#183669] text-white shadow-xs' : 'text-slate-500 hover:text-[#183669]'"
+								class="flex h-full items-center justify-center rounded-[7px] px-2.5 transition cursor-pointer focus:outline-none"
+								title="Tampilan Tabel"
+							>
+								<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+								</svg>
+							</button>
+						</div>
+
 						<!-- Tombol Tambah -->
 						<button
 							type="button"
 							@click="openTambah"
-							class="flex h-[46px] w-[46px] sm:w-auto shrink-0 items-center justify-center gap-2 rounded-[10px] bg-[#183669] px-0 sm:px-7 font-poppins text-[15px] font-semibold text-white shadow-sm transition hover:bg-[#122b54] active:scale-95 focus:outline-none select-none cursor-pointer"
+							class="flex h-[46px] w-[46px] sm:w-auto shrink-0 items-center justify-center gap-2 rounded-[10px] bg-[#183669] px-0 sm:px-6 font-poppins text-[14px] sm:text-[15px] font-semibold text-white shadow-sm transition hover:bg-[#122b54] active:scale-95 focus:outline-none select-none cursor-pointer"
 						>
-							<span class="hidden sm:inline">Tambah</span>
-							<svg class="h-5 w-5 sm:hidden shrink-0 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+							<svg class="h-5 w-5 shrink-0 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
 								<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
 							</svg>
+							<span class="hidden sm:inline">Tambah</span>
 						</button>
 					</div>
 				</div>
 
-				<!-- TABEL REKOGNISI -->
-				<div :class="['overflow-x-auto lg:overflow-visible rounded-[12px] bg-white shadow-sm ring-1 ring-[#d6e0ee] transition-all', isLoading ? 'cursor-wait' : '']">
+				<!-- QUICK FILTER PILLS (BIDANG REKOGNISI) -->
+				<div class="flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						:disabled="isLoading"
+						@click="filterBidang = ''"
+						:class="[
+							!filterBidang
+								? 'bg-[#183669] text-white border-[#183669] shadow-xs'
+								: 'bg-white text-[#4d6786] border-[#d6e0ee] hover:border-[#183669] hover:text-[#183669]',
+							isLoading ? 'cursor-wait opacity-80' : 'cursor-pointer',
+						]"
+						class="inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 font-inter text-[12px] sm:text-[13px] font-semibold transition select-none focus:outline-none"
+					>
+						<span>Semua</span>
+						<span
+							class="rounded-full px-1.5 py-0.2 text-[10.5px] font-bold"
+							:class="!filterBidang ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+						>
+							{{ summary.total || 0 }}
+						</span>
+					</button>
+
+					<button
+						v-for="opt in bidangOptions"
+						:key="opt.value"
+						type="button"
+						:disabled="isLoading"
+						@click="filterBidang = filterBidang === opt.value ? '' : opt.value"
+						:class="[
+							filterBidang === opt.value
+								? 'bg-[#183669] text-white border-[#183669] shadow-xs'
+								: 'bg-white text-[#4d6786] border-[#d6e0ee] hover:border-[#183669] hover:text-[#183669]',
+							isLoading ? 'cursor-wait opacity-80' : 'cursor-pointer',
+						]"
+						class="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-inter text-[12px] sm:text-[13px] font-semibold transition select-none focus:outline-none"
+					>
+						<span>{{ opt.label }}</span>
+						<span
+							v-if="summary.bidang_counts?.[opt.value]"
+							class="rounded-full px-1.5 py-0.2 text-[10.5px] font-bold"
+							:class="filterBidang === opt.value ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+						>
+							{{ summary.bidang_counts[opt.value] }}
+						</span>
+					</button>
+				</div>
+
+				<!-- ========================================== -->
+				<!-- VIEW 1: GRID KARTU PORTOFOLIO (DEFAULT)    -->
+				<!-- ========================================== -->
+				<div v-if="viewMode === 'grid'">
+					<!-- Skeleton Cards -->
+					<div v-if="isLoading" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 animate-pulse select-none">
+						<div
+							v-for="n in skeletonCount"
+							:key="'card-skel-' + n"
+							class="overflow-hidden rounded-2xl border border-[#d6e0ee] bg-white shadow-xs"
+						>
+							<div class="h-44 w-full bg-slate-200"></div>
+							<div class="p-4 sm:p-5 space-y-3">
+								<div class="flex items-center justify-between">
+									<div class="h-5 w-24 rounded-full bg-slate-200"></div>
+									<div class="h-3.5 w-16 rounded bg-slate-200"></div>
+								</div>
+								<div class="space-y-1.5">
+									<div class="h-4 w-11/12 rounded bg-slate-200"></div>
+									<div class="h-4 w-2/3 rounded bg-slate-200"></div>
+								</div>
+								<div class="h-3 w-full rounded bg-slate-100"></div>
+								<div class="flex items-center justify-between pt-2 border-t border-slate-100">
+									<div class="h-3.5 w-20 rounded bg-slate-200"></div>
+									<div class="h-7 w-20 rounded-lg bg-slate-200"></div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- Empty State -->
+					<div
+						v-else-if="!rekognisiData?.data?.length"
+						class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#cbd5e1] bg-white px-6 py-16 text-center"
+					>
+						<div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#416f65]/10 text-[#416f65]">
+							<svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+								<path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 013 3h-15a3 3 0 013-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 01-.982-3.172M9.497 14.25a7.454 7.454 0 00.981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 007.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 002.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 012.916.52 6.003 6.003 0 01-5.395 4.972m0 0a6.726 6.726 0 01-2.749 1.35m0 0a6.772 6.772 0 01-3.044 0" />
+							</svg>
+						</div>
+						<h3 class="mt-4 text-base font-bold text-[#17334F]">
+							{{ hasAnyFilter ? 'Rekognisi tidak ditemukan' : 'Portofolio Rekognisi Masih Kosong' }}
+						</h3>
+						<p class="mt-1 max-w-md font-inter text-xs sm:text-sm text-slate-500">
+							{{ hasAnyFilter
+								? 'Coba ubah kata kunci pencarian atau reset filter yang sedang aktif.'
+								: 'Mulai catat prestasi kompetisi, penghargaan, kepengurusan organisasi, karya, atau pengalaman rekognisimu.' }}
+						</p>
+						<button
+							v-if="hasAnyFilter"
+							type="button"
+							@click="resetAllFilters"
+							class="mt-5 rounded-[10px] border border-[#d6e0ee] bg-white px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#183669] transition hover:border-[#183669] cursor-pointer"
+						>
+							Reset Filter
+						</button>
+						<button
+							v-else
+							type="button"
+							@click="openTambah"
+							class="mt-5 inline-flex items-center gap-2 rounded-[10px] bg-[#183669] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#122b54] cursor-pointer"
+						>
+							<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+							</svg>
+							<span>Tambah Rekognisi Pertama</span>
+						</button>
+					</div>
+
+					<!-- Portfolio Cards Grid -->
+					<div v-else class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+						<article
+							v-for="item in rekognisiData.data"
+							:key="item.id"
+							@click="openPreview(item)"
+							class="group flex flex-col overflow-hidden rounded-2xl border border-[#d6e0ee] bg-white shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-[#9eb6d4] hover:shadow-md cursor-pointer"
+						>
+							<!-- Thumbnail Bukti / Cover -->
+							<div class="relative h-44 w-full overflow-hidden bg-slate-100 border-b border-slate-100">
+								<!-- Jika Gambar -->
+								<img
+									v-if="item.bukti_sertifikat && !isPdf(item.bukti_sertifikat)"
+									:src="getFileUrl(item.bukti_sertifikat)"
+									:alt="item.nama_kegiatan"
+									class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+								/>
+
+								<!-- Jika PDF -->
+								<div
+									v-else-if="item.bukti_sertifikat && isPdf(item.bukti_sertifikat)"
+									class="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#f8fafc] via-[#f1f5f9] to-[#e2e8f0] px-6 text-center"
+								>
+									<div class="flex h-12 w-12 items-center justify-center rounded-xl bg-red-100 text-red-600 font-extrabold text-sm shadow-2xs ring-1 ring-red-200">
+										PDF
+									</div>
+									<p class="mt-2.5 max-w-full truncate font-inter text-xs font-semibold text-[#17334F]">
+										{{ getFileName(item.bukti_sertifikat) }}
+									</p>
+									<p class="mt-0.5 font-inter text-[11px] text-slate-500">Dokumen Bukti PDF</p>
+								</div>
+
+								<!-- Fallback jika kosong -->
+								<div v-else class="flex h-full w-full items-center justify-center text-xs text-slate-400">
+									Tidak ada lampiran bukti
+								</div>
+
+								<!-- Overlay Gradient Halus di Atas -->
+								<div class="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-slate-900/35 to-transparent"></div>
+
+								<!-- Badge Kategori Tingkat (Kiri Atas) -->
+								<span
+									:class="[
+										'absolute left-3 top-3 inline-flex items-center rounded-full border px-2.5 py-0.5 font-inter text-[10.5px] font-bold uppercase tracking-wider shadow-xs',
+										getKategoriBadgeClass(item.kategori),
+									]"
+								>
+									{{ getKategoriLabel(item.kategori) }}
+								</span>
+
+								<!-- Quick Action Buttons (Kanan Atas) -->
+								<div class="absolute right-3 top-3 flex items-center gap-1.5" @click.stop>
+									<EditButtonTable @click="openEdit(item)" title="Edit Rekognisi" />
+									<DeleteButtonTable @click="openDeleteModal(item)" title="Hapus Rekognisi" />
+								</div>
+							</div>
+
+							<!-- Body Kartu -->
+							<div class="flex flex-1 flex-col justify-between p-4 sm:p-5">
+								<div>
+									<div class="flex items-center justify-between gap-2">
+										<span :class="['inline-flex items-center rounded-full border px-2.5 py-0.5 font-inter text-[11px] font-semibold', getBidangBadgeClass(item.bidang)]">
+											{{ getBidangLabel(item.bidang) }}
+										</span>
+										<span class="font-inter text-[11px] font-medium text-slate-400">
+											{{ formatDate(item.created_at) }}
+										</span>
+									</div>
+
+									<h3 class="mt-2.5 font-poppins text-[15px] sm:text-[16px] font-bold leading-snug text-[#17334F] line-clamp-2 group-hover:text-[#416f65] transition-colors">
+										{{ item.nama_kegiatan }}
+									</h3>
+
+									<p class="mt-1.5 font-inter text-xs leading-relaxed text-slate-500 line-clamp-2">
+										{{ item.deskripsi }}
+									</p>
+								</div>
+
+								<!-- Footer Kartu -->
+								<div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+									<span class="inline-flex items-center gap-1 font-inter text-xs font-semibold text-[#416f65]">
+										<span>Lihat Detail</span>
+										<svg class="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+											<path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+										</svg>
+									</span>
+
+									<button
+										v-if="item.bukti_sertifikat"
+										type="button"
+										@click.stop="openImagePreview(item.bukti_sertifikat)"
+										class="inline-flex items-center gap-1 rounded-lg border border-[#d6e0ee] bg-slate-50 px-2.5 py-1 font-inter text-[11.5px] font-semibold text-[#183669] transition hover:border-[#183669] hover:bg-white cursor-pointer"
+									>
+										<span>{{ isPdf(item.bukti_sertifikat) ? 'Buka PDF' : 'Lihat Bukti' }}</span>
+									</button>
+								</div>
+							</div>
+						</article>
+					</div>
+				</div>
+
+				<!-- ========================================== -->
+				<!-- VIEW 2: TABEL RINGKAS (OPSIONAL)           -->
+				<!-- ========================================== -->
+				<div v-else :class="['overflow-x-auto lg:overflow-visible rounded-[12px] bg-white shadow-sm ring-1 ring-[#d6e0ee] transition-all', isLoading ? 'cursor-wait' : '']">
 					<div class="overflow-x-auto lg:overflow-visible">
-						<table class="w-full min-w-[960px] table-fixed border-separate border-spacing-0 text-sm">
+						<table class="w-full min-w-[920px] table-fixed border-separate border-spacing-0 text-sm">
 							<thead class="bg-[#416f65]">
 								<tr class="h-[48px]">
 									<th class="w-[60px] px-2 py-2.5 text-center font-poppins text-[13px] font-semibold text-white select-none border-r border-white/15 lg:border-r-0 rounded-tl-[12px]">
@@ -498,8 +806,8 @@ const openImagePreview = (path) => {
 									</th>
 									<th class="w-[160px] px-2 py-2.5 text-center font-poppins text-[13px] font-semibold text-white select-none border-r border-white/15 lg:border-r-0">Bidang Rekognisi</th>
 									<th class="w-[150px] px-2 py-2.5 text-center font-poppins text-[13px] font-semibold text-white select-none border-r border-white/15 lg:border-r-0">Kategori Tingkat</th>
-									<th class="w-[140px] px-2 py-2.5 text-center font-poppins text-[13px] font-semibold text-white select-none border-r border-white/15 lg:border-r-0">Bukti</th>
-									<th class="w-[150px] px-2 py-2.5 text-center font-poppins text-[13px] font-semibold text-white select-none rounded-tr-[12px]">Aksi</th>
+									<th class="w-[130px] px-2 py-2.5 text-center font-poppins text-[13px] font-semibold text-white select-none border-r border-white/15 lg:border-r-0">Bukti</th>
+									<th class="w-[140px] px-2 py-2.5 text-center font-poppins text-[13px] font-semibold text-white select-none rounded-tr-[12px]">Aksi</th>
 								</tr>
 							</thead>
 
@@ -530,7 +838,7 @@ const openImagePreview = (path) => {
 										</span>
 									</td>
 									<td class="px-2 py-3.5 text-center">
-										<span :class="['inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold', getKategoriBadgeClass(item.kategori)]">
+										<span :class="['inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold', getKategoriSoftBadgeClass(item.kategori)]">
 											{{ getKategoriLabel(item.kategori) }}
 										</span>
 									</td>
@@ -539,11 +847,8 @@ const openImagePreview = (path) => {
 											v-if="item.bukti_sertifikat"
 											type="button"
 											@click="openImagePreview(item.bukti_sertifikat)"
-											class="inline-flex items-center gap-1.5 rounded-lg border border-[#d6e0ee] bg-slate-50 px-2.5 py-1 text-xs font-semibold text-[#183669] transition hover:border-[#183669] hover:bg-blue-50/40 cursor-pointer"
+											class="inline-flex items-center gap-1.5 rounded-lg border border-[#d6e0ee] bg-slate-50 px-2.5 py-1 text-xs font-semibold text-[#183669] transition hover:border-[#183669] cursor-pointer"
 										>
-											<svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-												<path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-											</svg>
 											<span>{{ isPdf(item.bukti_sertifikat) ? 'Lihat PDF' : 'Lihat Bukti' }}</span>
 										</button>
 										<span v-else class="text-xs text-slate-400">-</span>
@@ -568,6 +873,7 @@ const openImagePreview = (path) => {
 						:total-pages="totalPages"
 						:rows-per-page="rowsPerPage"
 						:total-items="rekognisiData.total"
+						:rows-options="[6, 9, 12, 18, 24]"
 						:disabled="isLoading"
 						item-label="Rekognisi"
 						@update:current-page="handlePageChange"
